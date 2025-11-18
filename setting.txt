@@ -1,0 +1,20 @@
+<frontend>
+npx create-nextjs-app . --typescript
+npm install uuid
+
+<backend>
+# 가상환경 생성
+python -m venv venv
+source venv/bin/activate  # mac/linux
+venv\Scripts\activate     # Windows
+
+# FastAPI 및 Uvicorn 설치
+pip install uvicorn
+pip install fastapi
+
+# 실행
+cd mcp-server
+uvicorn main:app --reload --port 8000
+
+# 테스트
+단일 JSON 응답 또는 Stream
