@@ -316,23 +316,52 @@ class SSEMcpHandler(BaseHTTPRequestHandler):
                 print(f"SSE 클라이언트 제거됨: {client_id} (남은 클라이언트: {len(SSEMcpHandler.clients)})")
 
 # ================================
-# Streamable HTTP 기반 MCP 서버
+# Streamable HTTP 기반 MCP 서버 (MCP 2025-03-26 표준)
+# POST → application/json 또는 text/event-stream
+# GET → text/event-stream (선택적)
 # ================================
 class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
-    clients: List[queue.Queue] = []
-    notification_thread = None
+    # GET SSE 연결용 클라이언트 관리
+    get_clients: Dict[str, queue.Queue] = {}
+    broadcast_thread = None  # 자동 메시지 전송 스레드
 
-    """CORS 사전 요청 처리"""
+    @staticmethod
+    def auto_broadcast_worker():
+        """1초마다 자동으로 모든 GET SSE 클라이언트에 메시지 전송"""
+        counter = 0
+        while True:
+            time.sleep(1)
+            counter += 1
+
+            # 연결된 클라이언트가 있을 때만 메시지 전송
+            if StreamableHttpMcpHandler.get_clients:
+                auto_message = JsonRpcResponse(
+                    jsonrpc="2.0",
+                    result={
+                        "type": "auto_notification",
+                        "message": f"자동 메시지 #{counter}",
+                        "timestamp": datetime.now().isoformat()
+                    }
+                )
+
+                print(f"[Streamable HTTP 자동 브로드캐스트] 메시지 #{counter} 전송 중... (연결된 클라이언트: {len(StreamableHttpMcpHandler.get_clients)})")
+
+                for client_queue in list(StreamableHttpMcpHandler.get_clients.values()):
+                    try:
+                        client_queue.put(auto_message)
+                    except Exception as e:
+                        print(f"[Streamable HTTP 자동 브로드캐스트] 전송 실패: {e}")
+
     def do_OPTIONS(self):
+        """CORS 사전 요청 처리"""
         self.send_response(200)
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, Accept')
         self.end_headers()
 
-    """POST 요청 처리 (Chunked 전송)"""
     def do_POST(self):
-        # 요청 본문 읽기
+        """POST 요청 처리 - application/json 또는 text/event-stream 응답"""
         content_length = int(self.headers['Content-Length'])
         post_data = self.rfile.read(content_length)
 
@@ -340,17 +369,18 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
             # 요청 파싱
             data = json.loads(post_data.decode('utf-8'))
             request = JsonRpcRequest(**data)
+            print(f"[Streamable HTTP] POST 요청: {request.method}")
 
-            # 요청 메서드 처리
+            # ================================
+            # 1. Initialize - 단일 JSON 응답
+            # ================================
             if request.method == "initialize":
-                # 단일 응답: 일반 JSON (chunked 아님)
                 response = JsonRpcResponse(
                     id=request.id,
                     result={
                         "protocolVersion": "2025-06-18",
                         "capabilities": {
-                            "streamableHttp": True,
-                            "notifications": True
+                            "streamableHttp": True
                         },
                         "serverInfo": {
                             "name": "mcp-streamable-http-server",
@@ -358,7 +388,7 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                         }
                     }
                 )
-                # 일반 JSON 응답
+                # application/json 응답
                 response_json = json.dumps(asdict(response))
                 response_bytes = response_json.encode('utf-8')
 
@@ -369,9 +399,12 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(response_bytes)
                 self.wfile.flush()
+                print(f"[Streamable HTTP] Initialize 응답 전송 완료")
 
+            # ================================
+            # 2. Echo - 단일 JSON 응답
+            # ================================
             elif request.method == "echo":
-                # 단일 응답: 일반 JSON (chunked 아님)
                 response = JsonRpcResponse(
                     id=request.id,
                     result={
@@ -379,7 +412,7 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                         "timestamp": datetime.now().isoformat()
                     }
                 )
-                # 일반 JSON 응답
+                # application/json 응답
                 response_json = json.dumps(asdict(response))
                 response_bytes = response_json.encode('utf-8')
 
@@ -390,15 +423,24 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(response_bytes)
                 self.wfile.flush()
+                print(f"[Streamable HTTP] Echo 응답 전송 완료")
 
+            # ================================
+            # 3. Stream - SSE 스트림 응답 (MCP 표준)
+            # POST 요청이지만 text/event-stream으로 응답
+            # ================================
             elif request.method == "stream":
-                # 스트리밍 응답: Chunked Transfer Encoding
+                # SSE 스트림 응답
                 self.send_response(200)
                 self.send_header('Access-Control-Allow-Origin', '*')
-                self.send_header('Content-Type', 'application/json')
-                self.send_header('Transfer-Encoding', 'chunked')
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Cache-Control', 'no-cache')
+                self.send_header('Connection', 'keep-alive')
                 self.end_headers()
-                # Stream 응답
+
+                print(f"[Streamable HTTP] Stream 시작 (5개 메시지)")
+
+                # 5개의 메시지를 SSE 형식으로 전송
                 for i in range(5):
                     response = JsonRpcResponse(
                         id=request.id,
@@ -407,51 +449,17 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                             "timestamp": datetime.now().isoformat()
                         }
                     )
-                    self.send_chunk(response)
+                    # SSE 형식: data: {json}\n\n
+                    sse_message = f"data: {json.dumps(asdict(response))}\n\n"
+                    self.wfile.write(sse_message.encode('utf-8'))
+                    self.wfile.flush()
+                    print(f"[Streamable HTTP] Stream 메시지 {i+1}/5 전송")
                     time.sleep(0.5)
 
-            elif request.method == "startNotifications":
-                # 스트리밍 응답: Chunked Transfer Encoding
-                self.send_response(200)
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.send_header('Content-Type', 'application/json')
-                self.send_header('Transfer-Encoding', 'chunked')
-                self.end_headers()
+                print(f"[Streamable HTTP] Stream 완료")
 
-                # 알림 시작 요청 처리
-                if not StreamableHttpMcpHandler.notification_thread or not StreamableHttpMcpHandler.notification_thread.is_alive():
-                    # 알림 스레드가 없으면 새로 시작
-                    StreamableHttpMcpHandler.notification_thread = threading.Thread(target=self.notification_worker)
-                    StreamableHttpMcpHandler.notification_thread.daemon = True
-                    StreamableHttpMcpHandler.notification_thread.start()
-
-                # 클라이언트 큐 등록
-                client_queue = queue.Queue()
-                StreamableHttpMcpHandler.clients.append(client_queue)
-
-                # 알림 시작 응답
-                response = JsonRpcResponse(
-                    id=request.id,
-                    result={
-                        "status": "started",
-                        "message": "Notifications will be sent every 5 seconds"
-                    }
-                )
-                self.send_chunk(response)
-
-                # 알림 전송
-                try:
-                    for _ in range(12):
-                        notification = client_queue.get(timeout=30)
-                        self.send_chunk(notification)
-                except:
-                    StreamableHttpMcpHandler.clients.remove(client_queue)
-
-                # 청크 전송 종료
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
             else:
-                # 지원하지 않는 메서드 응답
+                # 지원하지 않는 메서드
                 response = JsonRpcResponse(
                     id=request.id,
                     error={
@@ -459,59 +467,103 @@ class StreamableHttpMcpHandler(BaseHTTPRequestHandler):
                         "message": f"Method not found: {request.method}"
                     }
                 )
-                self.send_chunk(response)
+                response_json = json.dumps(asdict(response))
+                response_bytes = response_json.encode('utf-8')
 
-            # 청크 전송 종료
-            self.wfile.write(b"0\r\n\r\n")
-            self.wfile.flush()
+                self.send_response(200)
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(response_bytes)))
+                self.end_headers()
+                self.wfile.write(response_bytes)
+                self.wfile.flush()
 
         except Exception as e:
-            # 서버 내부 오류 응답
+            print(f"[Streamable HTTP] 오류: {e}")
+            # 에러 응답
             error_response = JsonRpcResponse(
                 error={
                     "code": -32603,
                     "message": f"Internal error: {str(e)}"
                 }
             )
-            self.send_chunk(error_response)
+            response_json = json.dumps(asdict(error_response))
+            response_bytes = response_json.encode('utf-8')
 
-            # 청크 전송 종료
-            self.wfile.write(b"0\r\n\r\n")
+            self.send_response(500)
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(response_bytes)))
+            self.end_headers()
+            self.wfile.write(response_bytes)
             self.wfile.flush()
 
-    """HTTP 단일 전송"""
-    def send_json(self, response: JsonRpcResponse):
-        data = json.dumps(asdict(response))
-        self.wfile.write(data.encode('utf-8'))
+    def do_GET(self):
+        """GET 요청 처리 - text/event-stream (장기 SSE 연결)"""
+        print(f"[Streamable HTTP] GET 요청 수신")
+
+        # SSE 스트림 시작
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Content-Type', 'text/event-stream')
+        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('Connection', 'keep-alive')
+        self.end_headers()
+
+        # 클라이언트 ID 생성 및 큐 등록
+        import uuid
+        client_id = str(uuid.uuid4())
+        client_queue = queue.Queue()
+        StreamableHttpMcpHandler.get_clients[client_id] = client_queue
+
+        print(f"[Streamable HTTP] GET SSE 클라이언트 연결: {client_id}")
+
+        # 첫 번째 클라이언트가 연결되면 자동 브로드캐스트 스레드 시작
+        if len(StreamableHttpMcpHandler.get_clients) == 1:
+            if not StreamableHttpMcpHandler.broadcast_thread or not StreamableHttpMcpHandler.broadcast_thread.is_alive():
+                StreamableHttpMcpHandler.broadcast_thread = threading.Thread(
+                    target=StreamableHttpMcpHandler.auto_broadcast_worker,
+                    daemon=True
+                )
+                StreamableHttpMcpHandler.broadcast_thread.start()
+                print("✓ [Streamable HTTP] 자동 브로드캐스트 스레드 시작 (1초마다 자동 메시지 전송)")
+
+        # 연결 확인 메시지 전송
+        welcome_msg = JsonRpcResponse(
+            jsonrpc="2.0",
+            result={
+                "type": "connection_established",
+                "message": "GET SSE 연결 성공",
+                "client_id": client_id,
+                "timestamp": datetime.now().isoformat()
+            }
+        )
+        sse_message = f"data: {json.dumps(asdict(welcome_msg))}\n\n"
+        self.wfile.write(sse_message.encode('utf-8'))
         self.wfile.flush()
 
-    """HTTP 청크 전송"""
-    def send_chunk(self, response: JsonRpcResponse):
-        data = json.dumps(asdict(response)) + "\n"
-        chunk = f"{len(data):X}\r\n{data}\r\n"  # 청크 길이 (16진수) + 데이터 + CRLF
-        self.wfile.write(chunk.encode('utf-8'))
-        self.wfile.flush()
-
-    """ 주기적 알림 전송 스레드 """
-    @staticmethod
-    def notification_worker():
-        while True:
-            time.sleep(5)
-            notification = JsonRpcResponse(
-                jsonrpc="2.0",
-                result={
-                    "type": "notification",
-                    "message": f"Server notification at {datetime.now().isoformat()}",
-                    "timestamp": datetime.now().isoformat()
-                }
-            )
-
-            # 모든 연결된 클라이언트에 전송
-            for client_queue in StreamableHttpMcpHandler.clients[:]:
+        # 메시지 수신 대기 (장기 연결)
+        try:
+            while True:
+                # 큐에서 메시지 대기 (타임아웃 30초)
                 try:
-                    client_queue.put(notification)
-                except:
-                    StreamableHttpMcpHandler.clients.remove(client_queue)
+                    message = client_queue.get(timeout=30)
+                    sse_message = f"data: {json.dumps(asdict(message))}\n\n"
+                    self.wfile.write(sse_message.encode('utf-8'))
+                    self.wfile.flush()
+                    print(f"[Streamable HTTP] GET SSE 메시지 전송: {client_id}")
+                except queue.Empty:
+                    # 타임아웃 시 keep-alive 메시지 전송
+                    keepalive = ":keepalive\n\n"
+                    self.wfile.write(keepalive.encode('utf-8'))
+                    self.wfile.flush()
+        except Exception as e:
+            print(f"[Streamable HTTP] GET SSE 클라이언트 연결 종료: {client_id}, {e}")
+        finally:
+            # 연결 종료 시 큐 제거
+            if client_id in StreamableHttpMcpHandler.get_clients:
+                del StreamableHttpMcpHandler.get_clients[client_id]
+                print(f"[Streamable HTTP] GET SSE 클라이언트 제거: {client_id}")
 
 # ================================
 # 메인 진입점
@@ -551,8 +603,16 @@ def main():
     elif mode == "http":
         port = int(sys.argv[2]) if len(sys.argv) > 2 else 8002
         print(f"Streamable HTTP MCP 서버 시작, 포트 {port}...", file=sys.stderr)
-        server = HTTPServer(('localhost', port), StreamableHttpMcpHandler)
-        server.serve_forever()
+        try:
+            # ThreadingHTTPServer 사용 (GET SSE 연결이 블로킹되지 않도록)
+            server = ThreadingHTTPServer(('localhost', port), StreamableHttpMcpHandler)
+            print(f"✓ Server listening on http://localhost:{port}")
+            print(f"✓ Using ThreadingHTTPServer (multi-threaded)")
+            server.serve_forever()
+        except OSError as e:
+            print(f"✗ Failed to bind to port {port}: {e}")
+            print(f"  Port may already be in use. Try: netstat -ano | findstr :{port}")
+            sys.exit(1)
 
     else:
         print(f"Unknown mode: {mode}. Use 'stdio', 'sse', or 'http'")

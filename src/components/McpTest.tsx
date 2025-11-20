@@ -11,7 +11,6 @@ import {McpStdioBrowserClient, createStdioBrowserClient} from '../app/mcpClientS
 interface TabConfig {
     id: TransportType
     label: string
-    description: string
 }
 
 // 전송 방식
@@ -28,18 +27,15 @@ interface LogEntry {
 const TABS: TabConfig[] = [
     {
         id: 'stdio',
-        label: 'Stdio',
-        description: 'Node.js 프로세스 통신 (스트림/알림 미지원)'
+        label: 'Stdio'
     },
     {
         id: 'sse',
-        label: 'SSE',
-        description: 'Server-Sent Events (단방향 스트리밍)'
+        label: 'SSE'
     },
     {
         id: 'streamableHttp',
-        label: 'Streamable HTTP',
-        description: 'HTTP Chunked Transfer (양방향 스트리밍)'
+        label: 'Streamable HTTP'
     }
 ]
 
@@ -233,26 +229,6 @@ export default function McpTest() {
         }
     }
 
-    {
-        /*
-    const handleHttpStream = async () => {
-        try {
-            if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
-
-            appendLog('streamableHttp', '→ 스트림 요청 전송', 'request')
-            const responses = await httpClientRef.current.stream()
-            responses.forEach((resp) => {
-                appendLog('streamableHttp', `← 스트림 청크: ${JSON.stringify(resp)}`, 'response')
-            })
-
-            appendLog('streamableHttp', '스트림 종료', 'info')
-        } catch (error: any) {
-            appendLog('streamableHttp', `오류: ${error.message}`, 'error')
-        }
-    }
-    */
-    }
-
     const handleHttpStream = async () => {
         try {
             if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
@@ -275,16 +251,19 @@ export default function McpTest() {
             if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
 
             if (httpNotificationsActive) {
-                httpClientRef.current.stopNotifications()
+                // GET SSE 연결 종료
+                httpClientRef.current.disconnectGetSse()
                 setHttpNotificationsActive(false)
-                appendLog('streamableHttp', '알림 중지됨', 'info')
+                appendLog('streamableHttp', 'GET SSE 연결 종료됨', 'info')
             } else {
-                appendLog('streamableHttp', '→ 알림 시작 요청 (5초마다 수신)', 'request')
+                // GET SSE 연결 시작
+                appendLog('streamableHttp', '→ GET SSE 연결 시작 (장기 연결)', 'request')
                 setHttpNotificationsActive(true)
 
-                await httpClientRef.current.startNotifications((notification) => {
-                    appendLog('streamableHttp', `🔔 알림: ${JSON.stringify(notification)}`, 'notification')
+                httpClientRef.current.connectGetSse((message) => {
+                    appendLog('streamableHttp', `← GET SSE 메시지: ${JSON.stringify(message)}`, 'response')
                 })
+                appendLog('streamableHttp', '✓ GET SSE 연결 시작됨', 'info')
             }
         } catch (error: any) {
             appendLog('streamableHttp', `오류: ${error.message}`, 'error')
@@ -319,16 +298,16 @@ export default function McpTest() {
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 p-8">
+        <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 to-gray-800 p-8">
             <div className="max-w-6xl mx-auto">
                 <div className="bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
-                    {/* Header */}
+                    {/* 헤더 */}
                     <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-6">
                         <h1 className="text-3xl font-bold text-white text-center">MCP Multi-Transport Client</h1>
-                        <p className="text-blue-100 text-center mt-2">stdio, SSE, Streamable HTTP 통신 테스트</p>
+                        <p className="text-blue-100 text-center mt-2">Stdio, SSE, Streamable HTTP 통신 테스트</p>
                     </div>
 
-                    {/* Tabs */}
+                    {/* 탭 */}
                     <div className="border-b border-gray-700 bg-gray-900">
                         <div className="flex">
                             {TABS.map((tab) => (
@@ -344,26 +323,25 @@ export default function McpTest() {
                                         }
                                     `}>
                                     <div>{tab.label}</div>
-                                    <div className="text-xs mt-1 opacity-75">{tab.description}</div>
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    {/* Control Buttons */}
+                    {/* 조작 버튼 */}
                     <div className="p-6 bg-gray-850 border-b border-gray-700">
                         <div className="flex flex-wrap gap-3 justify-center">
                             {activeTab === 'stdio' && (
                                 <>
                                     <button
                                         onClick={handleStdioInit}
-                                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        초기화
+                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Init
                                     </button>
                                     <button
                                         onClick={handleStdioRequest}
-                                        className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        단일 요청
+                                        className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Echo
                                     </button>
                                 </>
                             )}
@@ -372,19 +350,19 @@ export default function McpTest() {
                                 <>
                                     <button
                                         onClick={handleSSENotifications}
-                                        className={`px-5 py-2.5 ${
+                                        className={`px-3 py-1.5 ${
                                             sseNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
                                         } text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105`}>
-                                        {sseNotificationsActive ? 'SSE 연결 종료' : 'SSE 연결 시작'}
+                                        {sseNotificationsActive ? 'GET SSE 연결 종료' : 'GET SSE 연결 시작'}
                                     </button>
                                     <button
                                         onClick={handleSSEInitRequest}
-                                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
                                         POST Init
                                     </button>
                                     <button
                                         onClick={handleSSEEchoRequest}
-                                        className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
                                         POST Echo
                                     </button>
                                 </>
@@ -394,25 +372,25 @@ export default function McpTest() {
                                 <>
                                     <button
                                         onClick={handleHttpInit}
-                                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        초기화
+                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Init
                                     </button>
                                     <button
                                         onClick={handleHttpRequest}
-                                        className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        단일 요청
+                                        className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Echo
                                     </button>
                                     <button
                                         onClick={handleHttpStream}
-                                        className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        스트림
+                                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Stream
                                     </button>
                                     <button
                                         onClick={handleHttpNotifications}
-                                        className={`px-5 py-2.5 ${
+                                        className={`px-3 py-1.5 ${
                                             httpNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-600 hover:bg-yellow-700'
                                         } text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105`}>
-                                        {httpNotificationsActive ? '알림 중지' : '알림 시작'}
+                                        {httpNotificationsActive ? 'GET SSE 연결 종료' : 'GET SSE 연결 시작'}
                                     </button>
                                 </>
                             )}
@@ -420,15 +398,15 @@ export default function McpTest() {
                             <button
                                 onClick={clearLogs}
                                 className="px-5 py-2.5 bg-gray-600 hover:bg-gray-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105 ml-auto">
-                                로그 지우기
+                                <span className="text-xl">🗑️</span>
                             </button>
                         </div>
                     </div>
 
-                    {/* Console Logs */}
+                    {/* 콘솔 */}
                     <div className="p-6">
                         <div className="bg-gray-950 rounded-lg shadow-inner">
-                            {/* Console Header */}
+                            {/* 콘솔 헤더 */}
                             <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-800">
                                 <div className="w-3 h-3 bg-red-500 rounded-full"></div>
                                 <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
@@ -437,7 +415,7 @@ export default function McpTest() {
                                 <span className="ml-auto text-gray-500 text-xs">{getCurrentLogs().length} logs</span>
                             </div>
 
-                            {/* Console Content */}
+                            {/* 콘솔 본문 */}
                             <div className="p-4 max-h-96 overflow-y-auto custom-scrollbar">
                                 {getCurrentLogs().length === 0 ? (
                                     <div className="text-gray-500 font-mono text-sm italic text-center py-8">
