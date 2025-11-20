@@ -2,113 +2,124 @@ import {v4 as uuidv4} from 'uuid'
 import {JsonRpcRequest, JsonRpcResponse} from './types/jsonrpc'
 
 /**
- * MCP SSE 클라이언트 (POST 요청 + GET SSE 알림)
+ * MCP SSE 클라이언트 (공식 표준)
+ * - POST /messages: 클라이언트 → 서버 요청 전송 (202 Accepted 응답)
+ * - GET /sse: 서버 → 클라이언트 응답 수신 (SSE 스트림)
  */
 export class McpSSEClient {
-    private notificationSource: EventSource | null = null // 알림 SSE 객체
-    private notificationCallback: ((notification: JsonRpcResponse) => void) | null = null
-    private baseUrl: string // POST 요청용 URL
-    private sseUrl: string // 알림 GET용 URL
+    private sseSource: EventSource | null = null // SSE 연결 객체
+    private messageCallback: ((message: JsonRpcResponse) => void) | null = null
+    private messagesUrl: string // POST 메시지 전송 URL
+    private sseUrl: string // SSE 수신 URL
 
-    constructor(baseUrl: string = 'http://localhost:8001', sseUrl: string = 'http://localhost:8001/notifications') {
-        this.baseUrl = baseUrl
-        this.sseUrl = sseUrl
+    constructor(baseUrl: string = 'http://localhost:8001') {
+        this.messagesUrl = `${baseUrl}/messages`
+        this.sseUrl = `${baseUrl}/sse`
     }
 
     // ==============================
-    // POST 요청 (initialize, echo, stream)
+    // SSE 연결 시작 (먼저 호출 필요)
     // ==============================
-    private async postRequest(method: string, params?: any, onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
+    connect(callback: (message: JsonRpcResponse) => void): void {
+        this.messageCallback = callback
+
+        // 기존 연결이 있으면 종료
+        if (this.sseSource) this.sseSource.close()
+
+        // EventSource GET 연결
+        this.sseSource = new EventSource(this.sseUrl)
+        this.sseSource.onopen = () => {
+            console.log('SSE 연결 성공')
+        }
+
+        this.sseSource.onmessage = (event: MessageEvent) => {
+            try {
+                const data: JsonRpcResponse = JSON.parse(event.data)
+                console.log('SSE 수신:', data)
+                if (this.messageCallback) this.messageCallback(data)
+            } catch (err) {
+                console.error('SSE 메시지 파싱 실패:', err)
+            }
+        }
+
+        this.sseSource.onerror = (ev) => {
+            console.error('SSE 연결 오류', ev)
+            // 필요시 자동 재연결 로직 추가 가능
+        }
+    }
+
+    // ==============================
+    // POST 요청 (initialize, echo 등) - JSON-RPC 응답 반환
+    // ==============================
+    private async postRequest(method: string, params?: any): Promise<JsonRpcResponse> {
         const id = uuidv4()
         const request: JsonRpcRequest = {jsonrpc: '2.0', id, method, params}
 
-        const res = await fetch(this.baseUrl, {
+        console.log('POST 요청:', request)
+
+        const res = await fetch(this.messagesUrl, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(request)
         })
 
-        const text = await res.text()
-        console.log('raw response:', text)
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`)
-        const data = await res.json()
-        console.log(data)
-        return [data]
+        console.log('POST 응답 상태:', res.status)
+
+        // 에러 처리
+        if (!res.ok) {
+            const errorText = await res.text()
+            throw new Error(`HTTP ${res.status}: ${errorText}`)
+        }
+
+        // JSON-RPC 응답 파싱
+        const response: JsonRpcResponse = await res.json()
+        console.log('POST 응답 데이터:', response)
+
+        return response
     }
 
     /**
      * 1. MCP 초기화 전송
      */
-    async initialize(onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
-        return this.postRequest(
-            'initialize',
-            {
-                protocolVersion: '2025-06-18',
-                capabilities: {
-                    streamableHttp: true,
-                    notifications: true
-                },
-                clientInfo: {
-                    name: 'mcp-sse-client',
-                    version: '1.0.0'
-                }
-            },
-            onMessage
-        )
+    async initialize(): Promise<JsonRpcResponse> {
+        return await this.postRequest('initialize', {
+            protocolVersion: '2025-06-18',
+            capabilities: {sse: true},
+            clientInfo: {name: 'mcp-sse-client', version: '1.0.0'}
+        })
     }
 
     /**
      * 2. Echo 요청 전송
      */
-    async echo(message: string, onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
-        return this.postRequest('echo', {message}, onMessage)
+    async echo(message: string): Promise<JsonRpcResponse> {
+        return await this.postRequest('echo', {message})
     }
 
     /**
-     * 3. Stream 요청 전송 (실시간 처리용)
-     * @param onMessage 청크가 도착할 때마다 호출되는 콜백
+     * 3. 리소스 목록 요청
      */
-    async stream(onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
-        return this.postRequest('stream', {}, onMessage)
+    async listResources(): Promise<JsonRpcResponse> {
+        return await this.postRequest('resources/list', {})
+    }
+
+    /**
+     * 4. 도구 목록 요청
+     */
+    async listTools(): Promise<JsonRpcResponse> {
+        return await this.postRequest('tools/list', {})
     }
 
     // ==============================
-    // SSE 알림 (GET)
+    // 연결 종료
     // ==============================
-    startNotifications(callback: (notification: JsonRpcResponse) => void): void {
-        this.notificationCallback = callback
-
-        // 기존 연결이 있으면 종료
-        if (this.notificationSource) this.notificationSource.close()
-
-        // EventSource GET 연결
-        this.notificationSource = new EventSource(this.sseUrl)
-        this.notificationSource.onmessage = (event) => {
-            try {
-                const data: JsonRpcResponse = JSON.parse(event.data)
-                if (this.notificationCallback) this.notificationCallback(data)
-            } catch (err) {
-                console.error('알림 파싱 실패:', err)
-            }
-        }
-
-        this.notificationSource.onerror = (err) => {
-            console.error('SSE 오류:', err)
-            // 필요시 자동 재연결 로직 추가 가능
-        }
-    }
-
-    stopNotifications(): void {
-        if (this.notificationSource) {
-            this.notificationSource.close()
-            this.notificationSource = null
-        }
-        this.notificationCallback = null
-    }
-
     disconnect(): void {
-        this.stopNotifications()
+        if (this.sseSource) {
+            this.sseSource.close()
+            this.sseSource = null
+        }
+        this.messageCallback = null
     }
 }
 
-export const createSSEClient = (baseUrl?: string, sseUrl?: string) => new McpSSEClient(baseUrl, sseUrl)
+export const createSSEClient = (baseUrl?: string) => new McpSSEClient(baseUrl)

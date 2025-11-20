@@ -126,31 +126,57 @@ export class McpStreamableHttpClient {
     }
 
     /**
-     * 1. MCP 초기화 전송
+     * 단일 응답 요청 (일반 JSON)
      */
-    async initialize(onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
-        return this.sendRequest(
-            'initialize',
-            {
-                protocolVersion: '2025-06-18',
-                capabilities: {
-                    streamableHttp: true,
-                    notifications: true
-                },
-                clientInfo: {
-                    name: 'mcp-streamable-http-client',
-                    version: '1.0.0'
-                }
+    async sendSingleRequest(method: string, params?: any): Promise<JsonRpcResponse> {
+        const id = uuidv4()
+        const request: JsonRpcRequest = {
+            jsonrpc: '2.0',
+            id,
+            method,
+            params
+        }
+
+        const response = await fetch(this.endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
             },
-            onMessage
-        )
+            body: JSON.stringify(request)
+        })
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`)
+        }
+
+        return await response.json()
     }
 
     /**
-     * 2. Echo 요청 전송
+     * 1. MCP 초기화 전송 (단일 응답)
+     */
+    async initialize(onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
+        const response = await this.sendSingleRequest('initialize', {
+            protocolVersion: '2025-06-18',
+            capabilities: {
+                streamableHttp: true,
+                notifications: true
+            },
+            clientInfo: {
+                name: 'mcp-streamable-http-client',
+                version: '1.0.0'
+            }
+        })
+        if (onMessage) onMessage(response)
+    }
+
+    /**
+     * 2. Echo 요청 전송 (단일 응답)
      */
     async echo(message: string, onMessage?: (msg: JsonRpcResponse) => void): Promise<void> {
-        return this.sendRequest('echo', {message}, onMessage)
+        const response = await this.sendSingleRequest('echo', {message})
+        if (onMessage) onMessage(response)
     }
 
     /**

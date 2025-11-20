@@ -147,49 +147,31 @@ export default function McpTest() {
     }
 
     // SSE 핸들러
-    const handleSSEInit = async () => {
+    const handleSSEInitRequest = async () => {
         try {
-            if (!sseClientRef.current) sseClientRef.current = createSSEClient()
+            if (!sseClientRef.current) {
+                sseClientRef.current = createSSEClient()
+            }
 
-            appendLog('sse', '→ SSE 초기화 요청 전송', 'request')
-            const responses = await sseClientRef.current.initialize()
-
-            responses.forEach((resp) => {
-                appendLog('sse', `← 응답: ${JSON.stringify(resp)}`, 'response')
-            })
+            appendLog('sse', '→ POST 초기화 요청 전송 (POST /messages)', 'request')
+            const response = await sseClientRef.current.initialize()
+            appendLog('sse', `← POST 응답: ${JSON.stringify(response)}`, 'response')
         } catch (error: any) {
             appendLog('sse', `오류: ${error.message}`, 'error')
         }
     }
 
-    const handleSSERequest = async () => {
+    const handleSSEEchoRequest = async () => {
         try {
-            if (!sseClientRef.current) sseClientRef.current = createSSEClient()
+            if (!sseClientRef.current) {
+                sseClientRef.current = createSSEClient()
+            }
 
             const message = `SSE Echo Test - ${new Date().toISOString()}`
-            appendLog('sse', `→ Echo 요청: "${message}"`, 'request')
+            appendLog('sse', `→ POST Echo 요청: "${message}" (POST /messages)`, 'request')
 
-            const responses = await sseClientRef.current.echo(message)
-            responses.forEach((resp) => {
-                appendLog('sse', `← 응답: ${JSON.stringify(resp)}`, 'response')
-            })
-        } catch (error: any) {
-            appendLog('sse', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleSSEStream = async () => {
-        try {
-            if (!sseClientRef.current) sseClientRef.current = createSSEClient()
-
-            appendLog('sse', '→ 스트림 요청 전송', 'request')
-            const responses = await sseClientRef.current.stream()
-
-            responses.forEach((resp) => {
-                appendLog('sse', `← 스트림 청크: ${JSON.stringify(resp)}`, 'response')
-            })
-
-            appendLog('sse', '스트림 종료', 'info')
+            const response = await sseClientRef.current.echo(message)
+            appendLog('sse', `← POST 응답: ${JSON.stringify(response)}`, 'response')
         } catch (error: any) {
             appendLog('sse', `오류: ${error.message}`, 'error')
         }
@@ -197,19 +179,23 @@ export default function McpTest() {
 
     const handleSSENotifications = async () => {
         try {
-            if (!sseClientRef.current) sseClientRef.current = createSSEClient()
-
             if (sseNotificationsActive) {
-                sseClientRef.current.stopNotifications()
+                sseClientRef.current?.disconnect()
+                sseClientRef.current = null
                 setSseNotificationsActive(false)
-                appendLog('sse', '알림 중지됨', 'info')
+                appendLog('sse', 'SSE 연결 종료됨', 'info')
             } else {
-                appendLog('sse', '→ 알림 시작 요청 (5초마다 수신)', 'request')
-                setSseNotificationsActive(true)
+                // 클라이언트가 없으면 생성
+                if (!sseClientRef.current) {
+                    sseClientRef.current = createSSEClient()
+                }
 
-                await sseClientRef.current.startNotifications((notification) => {
-                    appendLog('sse', `🔔 알림: ${JSON.stringify(notification)}`, 'notification')
+                // SSE 연결 시작
+                sseClientRef.current.connect((response) => {
+                    appendLog('sse', `← SSE 메시지: ${JSON.stringify(response)}`, 'response')
                 })
+                appendLog('sse', '✓ SSE 연결 시작 (모든 응답 수신 중)', 'info')
+                setSseNotificationsActive(true)
             }
         } catch (error: any) {
             appendLog('sse', `오류: ${error.message}`, 'error')
@@ -385,26 +371,21 @@ export default function McpTest() {
                             {activeTab === 'sse' && (
                                 <>
                                     <button
-                                        onClick={handleSSEInit}
-                                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        초기화
-                                    </button>
-                                    <button
-                                        onClick={handleSSERequest}
-                                        className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        단일 요청
-                                    </button>
-                                    <button
-                                        onClick={handleSSEStream}
-                                        className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        스트림
-                                    </button>
-                                    <button
                                         onClick={handleSSENotifications}
                                         className={`px-5 py-2.5 ${
-                                            sseNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-600 hover:bg-yellow-700'
+                                            sseNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
                                         } text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105`}>
-                                        {sseNotificationsActive ? '알림 중지' : '알림 시작'}
+                                        {sseNotificationsActive ? 'SSE 연결 종료' : 'SSE 연결 시작'}
+                                    </button>
+                                    <button
+                                        onClick={handleSSEInitRequest}
+                                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Init
+                                    </button>
+                                    <button
+                                        onClick={handleSSEEchoRequest}
+                                        className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
+                                        POST Echo
                                     </button>
                                 </>
                             )}
