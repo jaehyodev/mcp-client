@@ -84,13 +84,40 @@ export class McpStdioBrowserClient {
      */
     async initialize(): Promise<JsonRpcResponse> {
         return this.sendRequest('initialize', {
-            protocolVersion: '2025-06-18',
+            protocolVersion: '2024-11-05',
             capabilities: {
-                stdio: true
+                roots: {
+                    listChanged: true
+                },
+                sampling: {},
+                elicitation: {
+                    form: {},
+                    url: {}
+                },
+                tasks: {
+                    requests: {
+                        elicitation: {
+                            create: {}
+                        },
+                        sampling: {
+                            createMessage: {}
+                        }
+                    }
+                }
             },
             clientInfo: {
-                name: 'mcp-stdio-browser-client',
-                version: '1.0.0'
+                name: 'ExampleClient',
+                title: 'Example Client Display Name',
+                version: '1.0.0',
+                description: 'An example MCP client application',
+                icons: [
+                    {
+                        src: 'https://example.com/icon.png',
+                        mimeType: 'image/png',
+                        sizes: ['48x48']
+                    }
+                ],
+                websiteUrl: 'https://example.com'
             }
         })
     }

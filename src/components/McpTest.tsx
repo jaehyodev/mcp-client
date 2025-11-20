@@ -1,301 +1,25 @@
 'use client'
 
-import {useState, useCallback, useRef} from 'react'
+import {useState} from 'react'
+import {TransportType} from '../types/mcp'
+import {useTransportLogs} from '../hooks/useTransportLogs'
+import {useStdioClient} from '../hooks/transport/useStdioClient'
+import {useSSEClient} from '../hooks/transport/useSSEClient'
+import {useStreamableHttpClient} from '../hooks/transport/useStreamableHttpClient'
+import {TransportTabs} from './mcp/TransportTabs'
+import {ConsoleLog} from './mcp/ConsoleLog'
+import {StdioControls} from './mcp/transport/StdioControls'
+import {SSEControls} from './mcp/transport/SSEControls'
+import {StreamableHttpControls} from './mcp/transport/StreamableHttpControls'
 
-// 모든 클라이언트 타입 가져오기
-import {McpStreamableHttpClient, createStreamableHttpClient} from '../app/mcpClientStreamableHttp'
-import {McpSSEClient, createSSEClient} from '../app/mcpClientSSE'
-import {McpStdioBrowserClient, createStdioBrowserClient} from '../app/mcpClientStdioBrowser'
-
-// 탭 구성
-interface TabConfig {
-    id: TransportType
-    label: string
-}
-
-// 전송 방식
-type TransportType = 'stdio' | 'sse' | 'streamableHttp'
-
-// 로그 항목
-interface LogEntry {
-    timestamp: Date
-    message: string
-    type: 'request' | 'response' | 'notification' | 'error' | 'info'
-}
-
-// 탭 설정
-const TABS: TabConfig[] = [
-    {
-        id: 'stdio',
-        label: 'Stdio'
-    },
-    {
-        id: 'sse',
-        label: 'SSE'
-    },
-    {
-        id: 'streamableHttp',
-        label: 'Streamable HTTP'
-    }
-]
-
-export default function McpTest() {
-    // 활성화된 탭 상태
+export default function McpPage() {
     const [activeTab, setActiveTab] = useState<TransportType>('streamableHttp')
+    const {appendLog, getLogs, clearLogs} = useTransportLogs()
 
-    // 전송 방식별 로그 상태
-    const [stdioLogs, setStdioLogs] = useState<LogEntry[]>([])
-    const [sseLogs, setSseLogs] = useState<LogEntry[]>([])
-    const [httpLogs, setHttpLogs] = useState<LogEntry[]>([])
-
-    // 클라이언트 참조
-    const stdioClientRef = useRef<McpStdioBrowserClient | null>(null)
-    const sseClientRef = useRef<McpSSEClient | null>(null)
-    const httpClientRef = useRef<McpStreamableHttpClient | null>(null)
-
-    // 알림 활성화 상태
-    const [sseNotificationsActive, setSseNotificationsActive] = useState(false)
-    const [httpNotificationsActive, setHttpNotificationsActive] = useState(false)
-
-    // 활성 탭 로그 가져오기
-    const getCurrentLogs = () => {
-        switch (activeTab) {
-            case 'stdio':
-                return stdioLogs
-            case 'sse':
-                return sseLogs
-            case 'streamableHttp':
-                return httpLogs
-        }
-    }
-
-    // 로그 추가
-    const appendLog = useCallback((transport: TransportType, message: string, type: LogEntry['type'] = 'info') => {
-        const entry: LogEntry = {
-            timestamp: new Date(), // 이벤트 내부에서만 Date 생성
-            message,
-            type
-        }
-
-        switch (transport) {
-            case 'stdio':
-                setStdioLogs((prev) => [...prev, entry])
-                break
-            case 'sse':
-                setSseLogs((prev) => [...prev, entry])
-                break
-            case 'streamableHttp':
-                setHttpLogs((prev) => [...prev, entry])
-                break
-        }
-    }, [])
-
-    // 로그 초기화
-    const clearLogs = () => {
-        switch (activeTab) {
-            case 'stdio':
-                setStdioLogs([])
-                break
-            case 'sse':
-                setSseLogs([])
-                break
-            case 'streamableHttp':
-                setHttpLogs([])
-                break
-        }
-    }
-
-    // Stdio 핸들러
-    const handleStdioInit = async () => {
-        try {
-            if (!stdioClientRef.current) {
-                stdioClientRef.current = createStdioBrowserClient()
-                appendLog('stdio', '→ Stdio 클라이언트 생성 및 서버 연결 중...', 'info')
-                await stdioClientRef.current.connect()
-                appendLog('stdio', '✓ Stdio 서버 연결 성공', 'info')
-            }
-
-            appendLog('stdio', '→ 초기화 요청 전송', 'request')
-            const response = await stdioClientRef.current.initialize()
-            appendLog('stdio', `← 응답: ${JSON.stringify(response)}`, 'response')
-        } catch (error: any) {
-            appendLog('stdio', `오류: ${error.message}`, 'error')
-            appendLog('stdio', 'Python 서버가 실행 중인지 확인하세요: yarn server:stdio', 'info')
-        }
-    }
-
-    const handleStdioRequest = async () => {
-        try {
-            if (!stdioClientRef.current) {
-                stdioClientRef.current = createStdioBrowserClient()
-                await stdioClientRef.current.connect()
-                appendLog('stdio', '✓ Stdio 서버 연결 성공', 'info')
-            }
-
-            const message = `Stdio Echo Test - ${new Date().toISOString()}` // 이벤트 내부에서 Date 생성
-            appendLog('stdio', `→ Echo 요청: "${message}"`, 'request')
-
-            const response = await stdioClientRef.current.echo(message)
-            appendLog('stdio', `← 응답: ${JSON.stringify(response)}`, 'response')
-        } catch (error: any) {
-            appendLog('stdio', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    // SSE 핸들러
-    const handleSSEInitRequest = async () => {
-        try {
-            if (!sseClientRef.current) {
-                sseClientRef.current = createSSEClient()
-            }
-
-            appendLog('sse', '→ POST 초기화 요청 전송 (POST /messages)', 'request')
-            const response = await sseClientRef.current.initialize()
-            appendLog('sse', `← POST 응답: ${JSON.stringify(response)}`, 'response')
-        } catch (error: any) {
-            appendLog('sse', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleSSEEchoRequest = async () => {
-        try {
-            if (!sseClientRef.current) {
-                sseClientRef.current = createSSEClient()
-            }
-
-            const message = `SSE Echo Test - ${new Date().toISOString()}`
-            appendLog('sse', `→ POST Echo 요청: "${message}" (POST /messages)`, 'request')
-
-            const response = await sseClientRef.current.echo(message)
-            appendLog('sse', `← POST 응답: ${JSON.stringify(response)}`, 'response')
-        } catch (error: any) {
-            appendLog('sse', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleSSENotifications = async () => {
-        try {
-            if (sseNotificationsActive) {
-                sseClientRef.current?.disconnect()
-                sseClientRef.current = null
-                setSseNotificationsActive(false)
-                appendLog('sse', 'SSE 연결 종료됨', 'info')
-            } else {
-                // 클라이언트가 없으면 생성
-                if (!sseClientRef.current) {
-                    sseClientRef.current = createSSEClient()
-                }
-
-                // SSE 연결 시작
-                sseClientRef.current.connect((response) => {
-                    appendLog('sse', `← SSE 메시지: ${JSON.stringify(response)}`, 'response')
-                })
-                appendLog('sse', '✓ SSE 연결 시작 (모든 응답 수신 중)', 'info')
-                setSseNotificationsActive(true)
-            }
-        } catch (error: any) {
-            appendLog('sse', `오류: ${error.message}`, 'error')
-            setSseNotificationsActive(false)
-        }
-    }
-
-    // Streamable HTTP 핸들러
-    const handleHttpInit = async () => {
-        try {
-            if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
-
-            appendLog('streamableHttp', '→ HTTP 초기화 요청 전송', 'request')
-
-            await httpClientRef.current.initialize((resp) => {
-                appendLog('streamableHttp', `← 응답: ${JSON.stringify(resp)}`, 'response')
-            })
-        } catch (error: any) {
-            appendLog('streamableHttp', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleHttpRequest = async () => {
-        try {
-            if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
-
-            const message = `HTTP Echo Test - ${new Date().toISOString()}`
-            appendLog('streamableHttp', `→ Echo 요청: "${message}"`, 'request')
-
-            await httpClientRef.current.echo(message, (resp) => {
-                appendLog('streamableHttp', `← 응답: ${JSON.stringify(resp)}`, 'response')
-            })
-        } catch (error: any) {
-            appendLog('streamableHttp', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleHttpStream = async () => {
-        try {
-            if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
-
-            appendLog('streamableHttp', '→ 스트림 요청 전송', 'request')
-
-            // 콜백으로 실시간 처리
-            await httpClientRef.current.stream((resp) => {
-                appendLog('streamableHttp', `← 스트림 청크: ${JSON.stringify(resp)}`, 'response')
-            })
-
-            appendLog('streamableHttp', '스트림 종료', 'info')
-        } catch (error: any) {
-            appendLog('streamableHttp', `오류: ${error.message}`, 'error')
-        }
-    }
-
-    const handleHttpNotifications = async () => {
-        try {
-            if (!httpClientRef.current) httpClientRef.current = createStreamableHttpClient()
-
-            if (httpNotificationsActive) {
-                // GET SSE 연결 종료
-                httpClientRef.current.disconnectGetSse()
-                setHttpNotificationsActive(false)
-                appendLog('streamableHttp', 'GET SSE 연결 종료됨', 'info')
-            } else {
-                // GET SSE 연결 시작
-                appendLog('streamableHttp', '→ GET SSE 연결 시작 (장기 연결)', 'request')
-                setHttpNotificationsActive(true)
-
-                httpClientRef.current.connectGetSse((message) => {
-                    appendLog('streamableHttp', `← GET SSE 메시지: ${JSON.stringify(message)}`, 'response')
-                })
-                appendLog('streamableHttp', '✓ GET SSE 연결 시작됨', 'info')
-            }
-        } catch (error: any) {
-            appendLog('streamableHttp', `오류: ${error.message}`, 'error')
-            setHttpNotificationsActive(false)
-        }
-    }
-
-    // 시간 포맷
-    const formatTime = (date: Date) => {
-        return date.toLocaleTimeString('ko-KR', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            fractionalSecondDigits: 3
-        })
-    }
-
-    // 로그 타입별 색상
-    const getLogColor = (type: LogEntry['type']) => {
-        switch (type) {
-            case 'request':
-                return 'text-blue-400'
-            case 'response':
-                return 'text-green-400'
-            case 'notification':
-                return 'text-yellow-400'
-            case 'error':
-                return 'text-red-400'
-            default:
-                return 'text-gray-400'
-        }
-    }
+    // 각 전송 방식별 클라이언트 훅
+    const stdioClient = useStdioClient(appendLog)
+    const sseClient = useSSEClient(appendLog)
+    const httpClient = useStreamableHttpClient(appendLog)
 
     return (
         <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 to-gray-800 p-8">
@@ -308,95 +32,36 @@ export default function McpTest() {
                     </div>
 
                     {/* 탭 */}
-                    <div className="border-b border-gray-700 bg-gray-900">
-                        <div className="flex">
-                            {TABS.map((tab) => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`
-                                        flex-1 px-6 py-4 font-medium transition-all duration-200
-                                        ${
-                                            activeTab === tab.id
-                                                ? 'bg-gray-800 text-white border-b-2 border-blue-500'
-                                                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
-                                        }
-                                    `}>
-                                    <div>{tab.label}</div>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <TransportTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
                     {/* 조작 버튼 */}
                     <div className="p-6 bg-gray-850 border-b border-gray-700">
                         <div className="flex flex-wrap gap-3 justify-center">
                             {activeTab === 'stdio' && (
-                                <>
-                                    <button
-                                        onClick={handleStdioInit}
-                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Init
-                                    </button>
-                                    <button
-                                        onClick={handleStdioRequest}
-                                        className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Echo
-                                    </button>
-                                </>
+                                <StdioControls onInit={stdioClient.handleInit} onEcho={stdioClient.handleRequest} />
                             )}
 
                             {activeTab === 'sse' && (
-                                <>
-                                    <button
-                                        onClick={handleSSENotifications}
-                                        className={`px-3 py-1.5 ${
-                                            sseNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
-                                        } text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105`}>
-                                        {sseNotificationsActive ? 'GET SSE 연결 종료' : 'GET SSE 연결 시작'}
-                                    </button>
-                                    <button
-                                        onClick={handleSSEInitRequest}
-                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Init
-                                    </button>
-                                    <button
-                                        onClick={handleSSEEchoRequest}
-                                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Echo
-                                    </button>
-                                </>
+                                <SSEControls
+                                    onConnect={sseClient.handleNotifications}
+                                    onInit={sseClient.handleInitRequest}
+                                    onEcho={sseClient.handleEchoRequest}
+                                    isConnected={sseClient.notificationsActive}
+                                />
                             )}
 
                             {activeTab === 'streamableHttp' && (
-                                <>
-                                    <button
-                                        onClick={handleHttpInit}
-                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Init
-                                    </button>
-                                    <button
-                                        onClick={handleHttpRequest}
-                                        className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Echo
-                                    </button>
-                                    <button
-                                        onClick={handleHttpStream}
-                                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105">
-                                        POST Stream
-                                    </button>
-                                    <button
-                                        onClick={handleHttpNotifications}
-                                        className={`px-3 py-1.5 ${
-                                            httpNotificationsActive ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-600 hover:bg-yellow-700'
-                                        } text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105`}>
-                                        {httpNotificationsActive ? 'GET SSE 연결 종료' : 'GET SSE 연결 시작'}
-                                    </button>
-                                </>
+                                <StreamableHttpControls
+                                    onInit={httpClient.handleInit}
+                                    onEcho={httpClient.handleRequest}
+                                    onStream={httpClient.handleStream}
+                                    onConnect={httpClient.handleNotifications}
+                                    isConnected={httpClient.notificationsActive}
+                                />
                             )}
 
                             <button
-                                onClick={clearLogs}
+                                onClick={() => clearLogs(activeTab)}
                                 className="px-5 py-2.5 bg-gray-600 hover:bg-gray-700 text-white font-medium rounded-lg shadow-lg transition-all duration-200 transform hover:scale-105 ml-auto">
                                 <span className="text-xl">🗑️</span>
                             </button>
@@ -405,33 +70,7 @@ export default function McpTest() {
 
                     {/* 콘솔 */}
                     <div className="p-6">
-                        <div className="bg-gray-950 rounded-lg shadow-inner">
-                            {/* 콘솔 헤더 */}
-                            <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-800">
-                                <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                                <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
-                                <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                                <span className="ml-2 text-gray-400 text-sm font-mono">Console - {activeTab.toUpperCase()}</span>
-                                <span className="ml-auto text-gray-500 text-xs">{getCurrentLogs().length} logs</span>
-                            </div>
-
-                            {/* 콘솔 본문 */}
-                            <div className="p-4 max-h-96 overflow-y-auto custom-scrollbar">
-                                {getCurrentLogs().length === 0 ? (
-                                    <div className="text-gray-500 font-mono text-sm italic text-center py-8">
-                                        로그가 없습니다. 버튼을 클릭하여 시작하세요...
-                                    </div>
-                                ) : (
-                                    <div className="space-y-1">
-                                        {getCurrentLogs().map((entry, i) => (
-                                            <div key={i} className={`font-mono text-sm ${getLogColor(entry.type)}`}>
-                                                <span className="text-gray-400">[{formatTime(entry.timestamp)}]</span> {entry.message}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                        <ConsoleLog logs={getLogs(activeTab)} transport={activeTab} />
                     </div>
                 </div>
             </div>

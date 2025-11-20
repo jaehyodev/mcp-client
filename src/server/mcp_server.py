@@ -15,7 +15,7 @@ MCP 서버 구현 (Model Context Protocol)
 지원 통신 방식:
 1. STDIO : 표준 입출력 (터미널 입출력)
 2. SSE : 서버에서 클라이언트로 이벤트 스트리밍
-3. Streamable HTTP : HTTP 청크 기반 스트리밍
+3. Streamable HTTP : HTTP 기반 스트리밍
 """
 
 # ================================
@@ -88,14 +88,44 @@ class StdioMcpHandler:
             return JsonRpcResponse(
                 id=request.id,
                 result={
-                    "protocolVersion": "2025-06-18",
+                    "protocolVersion": "2024-11-05",
                     "capabilities": {
-                        "stdio": True
+                    "logging": {},
+                    "prompts": {
+                        "listChanged": True
+                    },
+                    "resources": {
+                        "subscribe": True,
+                        "listChanged": True
+                    },
+                    "tools": {
+                        "listChanged": True
+                    },
+                    "tasks": {
+                        "list": {},
+                        "cancel": {},
+                        "requests": {
+                            "tools": {
+                                "call": {}
+                            }
+                        }
+                    }
                     },
                     "serverInfo": {
-                        "name": "mcp-stdio-server",
-                        "version": "1.0.0"
-                    }
+                    "name": "ExampleServer",
+                    "title": "Example Server Display Name",
+                    "version": "1.0.0",
+                    "description": "An example MCP server providing tools and resources",
+                    "icons": [
+                        {
+                        "src": "https://example.com/server-icon.svg",
+                        "mimeType": "image/svg+xml",
+                        "sizes": ["any"]
+                        }
+                    ],
+                    "websiteUrl": "https://example.com/server"
+                    },
+                    "instructions": "Optional instructions for the client"
                 }
             )
         elif request.method == "echo":
