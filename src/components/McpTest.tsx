@@ -12,6 +12,10 @@ import {StdioControls} from './mcp/transport/StdioControls'
 import {SSEControls} from './mcp/transport/SSEControls'
 import {StreamableHttpControls} from './mcp/transport/StreamableHttpControls'
 
+/**
+ * MCP 멀티 트랜스포트 클라이언트 테스트 페이지
+ * Stdio, SSE, Streamable HTTP 세 가지 전송 방식을 탭으로 전환하며 테스트할 수 있는 UI를 제공
+ */
 export default function McpPage() {
     const [activeTab, setActiveTab] = useState<TransportType>('streamableHttp')
     const {appendLog, getLogs, clearLogs} = useTransportLogs()

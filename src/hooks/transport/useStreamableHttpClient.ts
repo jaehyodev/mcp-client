@@ -2,6 +2,10 @@ import {useRef, useState} from 'react'
 import {McpStreamableHttpClient, createStreamableHttpClient} from '../../app/mcpClientStreamableHttp'
 import {LogEntry} from '../../types/mcp'
 
+/**
+ * Streamable HTTP MCP 클라이언트 훅
+ * HTTP 스트리밍과 SSE를 조합한 MCP 통신 관리
+ */
 export function useStreamableHttpClient(appendLog: (transport: 'streamableHttp', message: string, type: LogEntry['type']) => void) {
     const clientRef = useRef<McpStreamableHttpClient | null>(null)
     const [notificationsActive, setNotificationsActive] = useState(false)

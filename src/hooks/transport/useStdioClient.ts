@@ -2,6 +2,10 @@ import {useRef} from 'react'
 import {McpStdioBrowserClient, createStdioBrowserClient} from '../../app/mcpClientStdioBrowser'
 import {LogEntry} from '../../types/mcp'
 
+/**
+ * Stdio MCP 클라이언트 훅
+ * Next.js API 라우트를 통해 서버 사이드에서 Python 프로세스와 통신
+ */
 export function useStdioClient(appendLog: (transport: 'stdio', message: string, type: LogEntry['type']) => void) {
     const clientRef = useRef<McpStdioBrowserClient | null>(null)
 

@@ -6,6 +6,10 @@ interface StreamableHttpControlsProps {
     isConnected: boolean
 }
 
+/**
+ * Streamable HTTP 전송 방식 제어 버튼 컴포넌트
+ * Init, Echo, Stream 요청 및 SSE 연결/해제 버튼 제공
+ */
 export function StreamableHttpControls({onInit, onEcho, onStream, onConnect, isConnected}: StreamableHttpControlsProps) {
     return (
         <>

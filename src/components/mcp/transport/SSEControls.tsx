@@ -5,6 +5,10 @@ interface SSEControlsProps {
     isConnected: boolean
 }
 
+/**
+ * SSE 전송 방식 제어 버튼 컴포넌트
+ * SSE 연결/해제, Init, Echo 요청 버튼 제공
+ */
 export function SSEControls({onConnect, onInit, onEcho, isConnected}: SSEControlsProps) {
     return (
         <>

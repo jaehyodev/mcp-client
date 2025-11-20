@@ -111,19 +111,37 @@ stdio는 단방향 파이프 통신으로, 클라이언트가 요청을 보낸 �
 
 ```
 mcp-client/
-├── .yarnrc                 # Yarn offline mirror 설정
-├── npm_packages/           # 오프라인 패키지 캐시
+├── .yarnrc                      # Yarn offline mirror 설정
+├── npm_packages/                # 오프라인 패키지 캐시
 ├── src/
 │   ├── app/
-│   │   ├── mcpClientStdio.ts           # Stdio 클라이언트
-│   │   ├── mcpClientSSE.ts             # SSE 클라이언트
-│   │   └── mcpClientStreamableHttp.ts  # Streamable HTTP 클라이언트
+│   │   ├── api/
+│   │   │   └── stdio/
+│   │   │       └── route.ts           # Stdio API Route (Next.js)
+│   │   ├── mcpClientStdioBrowser.ts   # Stdio 브라우저 클라이언트
+│   │   ├── mcpClientSSE.ts            # SSE 클라이언트
+│   │   └── mcpClientStreamableHttp.ts # Streamable HTTP 클라이언트
 │   ├── components/
-│   │   └── McpTest.tsx     # 메인 UI 컴포넌트 (탭 구조)
+│   │   ├── McpTest.tsx                # 메인 UI 컴포넌트
+│   │   └── mcp/
+│   │       ├── TransportTabs.tsx      # 전송 방식 탭
+│   │       ├── ConsoleLog.tsx         # 콘솔 로그 표시
+│   │       └── transport/
+│   │           ├── StdioControls.tsx       # Stdio 제어 버튼
+│   │           ├── SSEControls.tsx         # SSE 제어 버튼
+│   │           └── StreamableHttpControls.tsx  # HTTP 제어 버튼
+│   ├── hooks/
+│   │   ├── useTransportLogs.ts        # 로그 관리 훅
+│   │   └── transport/
+│   │       ├── useStdioClient.ts      # Stdio 클라이언트 훅
+│   │       ├── useSSEClient.ts        # SSE 클라이언트 훅
+│   │       └── useStreamableHttpClient.ts  # HTTP 클라이언트 훅
+│   ├── types/
+│   │   ├── mcp.ts                     # MCP 타입 정의
+│   │   └── jsonrpc.ts                 # JSON-RPC 타입 정의
 │   └── server/
-│       └── mcp_server.py   # Python MCP 서버 (3가지 모드)
+│       └── mcp_server.py              # Python MCP 서버 (3가지 모드)
 └── package.json
-
 ```
 
 ## 주요 타입 정의

@@ -5,6 +5,10 @@ interface ConsoleLogProps {
     transport: TransportType
 }
 
+/**
+ * 콘솔 로그 표시 컴포넌트
+ * MCP 통신 로그를 시간, 타입별 색상으로 표시
+ */
 export function ConsoleLog({logs, transport}: ConsoleLogProps) {
     const formatTime = (date: Date) => {
         return date.toLocaleTimeString('ko-KR', {

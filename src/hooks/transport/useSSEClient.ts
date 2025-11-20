@@ -2,6 +2,10 @@ import {useRef, useState} from 'react'
 import {McpSSEClient, createSSEClient} from '../../app/mcpClientSSE'
 import {LogEntry} from '../../types/mcp'
 
+/**
+ * SSE MCP 클라이언트 훅
+ * Server-Sent Events를 사용한 MCP 통신 관리
+ */
 export function useSSEClient(appendLog: (transport: 'sse', message: string, type: LogEntry['type']) => void) {
     const clientRef = useRef<McpSSEClient | null>(null)
     const [notificationsActive, setNotificationsActive] = useState(false)

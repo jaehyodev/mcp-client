@@ -1,6 +1,10 @@
 import {useState, useCallback} from 'react'
 import {LogEntry, TransportType} from '../types/mcp'
 
+/**
+ * 전송 방식별 로그 관리 훅
+ * Stdio, SSE, Streamable HTTP 각각의 로그를 독립적으로 관리
+ */
 export function useTransportLogs() {
     const [stdioLogs, setStdioLogs] = useState<LogEntry[]>([])
     const [sseLogs, setSseLogs] = useState<LogEntry[]>([])
