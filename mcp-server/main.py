@@ -24,14 +24,15 @@ async def mcp_endpoint(request: Request):
     
     if method == "echo":
         print("Echo method called")
-        # 단일 JSON 응답 예시
+        # Echo 응답
         response = {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": req_json.get("params", {}).get("message", "")
         }
         return JSONResponse(response)
-    elif method == "stream":
+    elif method == "stream":                
+        # Stream 응답
         print("Streaming method called")
         # Streamable HTTP / chunked JSON 응답 예시
         async def streamer():

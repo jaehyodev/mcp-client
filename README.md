@@ -1,179 +1,217 @@
-# MCP Client
+# MCP Multi-Transport Client
 
-MCP(Model Context Protocol) 클라이언트와 FastAPI 서버를 결합한 풀스택 애플리케이션입니다.
+MCP (Model Context Protocol) 클라이언트 구현으로, 세 가지 통신 방식을 지원합니다: stdio, SSE, Streamable HTTP
+
+## 특징
+
+- **Yarn Offline Mirror**: 오프라인 환경에서도 패키지 설치 가능
+- **다중 통신 방식**: stdio, SSE, Streamable HTTP 지원
+- **탭 기반 UI**: 각 통신 방식별 독립적인 로그 관리
+- **실시간 알림**: SSE와 Streamable HTTP에서 5초마다 서버 알림 수신
+- **TailwindCSS 4**: 모던한 UI 스타일링
+
+## 설치
+
+### 1. 저장소 클론
+```bash
+git clone <repository-url>
+cd mcp-client
+```
+
+### 2. Yarn으로 의존성 설치
+```bash
+yarn install
+```
+
+패키지는 `npm_packages` 디렉토리에 캐시되어 오프라인에서도 재설치 가능합니다.
+
+### 3. Python 설치 확인
+MCP 서버 실행을 위해 Python 3.6+ 가 필요합니다.
+
+## 실행
+
+### 1. 개발 서버 실행
+```bash
+yarn dev
+```
+
+브라우저에서 http://localhost:3000 접속
+
+### 2. MCP 서버 실행
+
+각 통신 방식별로 별도의 서버를 실행해야 합니다:
+
+#### Stdio 서버 (포트 없음)
+```bash
+yarn server:stdio
+# 또는
+python src/server/mcp_server.py stdio
+```
+
+#### SSE 서버 (포트 8001)
+```bash
+yarn server:sse
+# 또는
+python src/server/mcp_server.py sse 8001
+```
+
+#### Streamable HTTP 서버 (포트 8002)
+```bash
+yarn server:http
+# 또는
+python src/server/mcp_server.py http 8002
+```
+
+## 통신 방식별 특징
+
+### 1. Stdio (Standard I/O)
+
+**특징:**
+- Node.js 프로세스 간 통신
+- 동기적 요청-응답 패턴
+- 가장 단순한 구조
+
+**제한사항:**
+- ❌ **스트림 미지원**: 동기적 통신 특성상 불가능
+- ❌ **알림 미지원**: 서버가 클라이언트에 자발적으로 메시지 전송 불가
+- ❌ **브라우저 미지원**: Node.js 환경에서만 동작
+
+**미지원 이유:**
+stdio는 단방향 파이프 통신으로, 클라이언트가 요청을 보낸 후에만 응답을 받을 수 있는 구조입니다. 서버는 클라이언트의 요청 없이는 메시지를 보낼 수 없어, 스트리밍이나 알림과 같은 서버 주도 통신이 구조적으로 불가능합니다.
+
+### 2. SSE (Server-Sent Events)
+
+**특징:**
+- ✅ 단방향 스트리밍 (서버 → 클라이언트)
+- ✅ 자동 재연결
+- ✅ 실시간 알림 지원
+- ✅ 브라우저 네이티브 지원
+
+**지원 기능:**
+- 초기화 요청
+- 단일 요청-응답
+- 스트림 데이터 수신
+- 5초마다 서버 알림
+
+### 3. Streamable HTTP
+
+**특징:**
+- ✅ 양방향 스트리밍
+- ✅ Chunked Transfer Encoding
+- ✅ 대용량 데이터 효율적 전송
+- ✅ 실시간 알림 지원
+
+**지원 기능:**
+- 초기화 요청
+- 단일 요청-응답
+- 스트림 데이터 송수신
+- 5초마다 서버 알림
 
 ## 프로젝트 구조
 
 ```
 mcp-client/
-├── src/                    # Next.js 프론트엔드 소스
-│   ├── app/               # App Router 페이지
-│   └── components/        # React 컴포넌트
-├── mcp-server/            # FastAPI 백엔드 서버
-├── venv/                  # Python 가상환경
-└── public/                # 정적 파일
+├── .yarnrc                 # Yarn offline mirror 설정
+├── npm_packages/           # 오프라인 패키지 캐시
+├── src/
+│   ├── app/
+│   │   ├── mcpClientStdio.ts           # Stdio 클라이언트
+│   │   ├── mcpClientSSE.ts             # SSE 클라이언트
+│   │   └── mcpClientStreamableHttp.ts  # Streamable HTTP 클라이언트
+│   ├── components/
+│   │   └── McpTest.tsx     # 메인 UI 컴포넌트 (탭 구조)
+│   └── server/
+│       └── mcp_server.py   # Python MCP 서버 (3가지 모드)
+└── package.json
+
+```
+
+## 주요 타입 정의
+
+### JsonRpcRequest (수정 금지)
+```typescript
+interface JsonRpcRequest {
+    jsonrpc: "2.0";
+    id: string | number;
+    method: string;
+    params?: {
+        [key: string]: unknown;
+    };
+}
+```
+
+### JsonRpcResponse (수정 금지)
+```typescript
+interface JsonRpcResponse {
+    jsonrpc: "2.0";
+    id: string | number;
+    result?: {
+        [key: string]: unknown;
+    };
+    error?: {
+        code: number;
+        message: string;
+        data?: unknown;
+    };
+}
 ```
 
 ## 기술 스택
 
 ### Frontend
-
--   Next.js 15
--   TypeScript
--   React
--   Tailwind CSS
+- Next.js 16.0.3
+- React 19.2.0
+- TypeScript 5
+- TailwindCSS 4
+- UUID v13
 
 ### Backend
+- Python 3.6+
+- HTTP Server (내장)
+- Threading (알림 처리)
 
--   Python 3.x
--   FastAPI
--   Uvicorn
+## 개발 참고사항
 
-## 설치 및 실행
+1. **JsonRpc 타입 수정 금지**: `JsonRpcRequest`와 `JsonRpcResponse` 타입은 표준 스펙이므로 수정하지 마세요.
 
-### Prerequisites
+2. **로그 독립 관리**: 각 탭(통신 방식)별로 로그가 독립적으로 관리됩니다.
 
--   Node.js 18.x 이상
--   Python 3.8 이상
--   npm 또는 yarn
+3. **Node.js API 필요**: stdio 통신을 브라우저에서 사용하려면 별도의 Node.js API 서버를 구축해야 합니다.
 
-### Frontend 설정
-
-1. 프로젝트 클론 및 의존성 설치:
-
-```bash
-git clone [repository-url]
-cd mcp-client
-npm install
-```
-
-2. 환경 변수 설정:
-   `.env.local` 파일을 생성하고 필요한 환경 변수를 설정합니다.
-
-3. 개발 서버 실행:
-
-```bash
-npm run dev
-```
-
-프론트엔드는 [http://localhost:3000](http://localhost:3000)에서 실행됩니다.
-
-### Backend 설정
-
-1. Python 가상환경 생성 및 활성화:
-
-**Windows:**
-
-```bash
-python -m venv venv
-venv\Scripts\activate
-```
-
-**Mac/Linux:**
-
-```bash
-python -m venv venv
-source venv/bin/activate
-```
-
-2. Python 패키지 설치:
-
-```bash
-pip install -r requirements.txt
-# 또는 개별 설치
-pip install fastapi uvicorn
-```
-
-3. FastAPI 서버 실행:
-
-```bash
-cd mcp-server
-uvicorn main:app --reload --port 8000
-```
-
-백엔드 서버는 [http://localhost:8000](http://localhost:8000)에서 실행됩니다.
-
-API 문서는 [http://localhost:8000/docs](http://localhost:8000/docs)에서 확인할 수 있습니다.
+4. **Python 서버 동시 실행**: 모든 통신 방식을 테스트하려면 3개의 Python 서버를 동시에 실행해야 합니다.
 
 ## 개발 명령어
 
 ### Frontend
-
 ```bash
 # 개발 서버 실행
-npm run dev
+yarn dev
 
 # 프로덕션 빌드
-npm run build
+yarn build
 
 # 프로덕션 서버 실행
-npm start
+yarn start
 
-# 린트 검사
-npm run lint
+# Python 서버 실행
+yarn server:stdio   # Stdio 서버
+yarn server:sse     # SSE 서버
+yarn server:http    # HTTP 서버
 ```
 
-### Backend
+## 트러블슈팅
 
-```bash
-# 개발 서버 실행 (자동 리로드)
-uvicorn main:app --reload --port 8000
+### CORS 오류
+Python 서버는 이미 CORS 헤더를 포함하고 있습니다. 문제가 지속되면 브라우저 확장 프로그램을 확인하세요.
 
-# 프로덕션 서버 실행
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
+### 서버 연결 실패
+- Python 서버가 실행 중인지 확인
+- 올바른 포트를 사용하는지 확인 (SSE: 8001, HTTP: 8002)
+- 방화벽 설정 확인
 
-## 주요 기능
+### Stdio 테스트 불가
+stdio는 브라우저에서 직접 테스트할 수 없습니다. Node.js 환경에서 별도로 테스트하거나, API 서버를 구축해야 합니다.
 
--   MCP 클라이언트 통신
--   FastAPI를 통한 RESTful API
--   실시간 스트리밍 응답 지원
--   TypeScript를 활용한 타입 안전성
+## 라이선스
 
-## API 엔드포인트
-
--   `GET /` - 서버 상태 확인
--   `GET /docs` - Swagger UI API 문서
--   추가 엔드포인트는 `/mcp-server/main.py` 참조
-
-## 환경 변수
-
-### Frontend (.env.local)
-
-```
-NEXT_PUBLIC_API_URL=http://localhost:8000
-```
-
-### Backend
-
-필요한 환경 변수는 `mcp-server/config.json` 또는 환경 변수로 설정
-
-## 테스트
-
-### Frontend
-
-```bash
-npm test
-```
-
-### Backend
-
-```bash
-pytest
-```
-
-## 배포
-
-### Frontend (Vercel)
-
-```bash
-npm run build
-vercel deploy
-```
-
-### Backend (Docker)
-
-```bash
-docker build -t mcp-server .
-docker run -p 8000:8000 mcp-server
-```
+MIT
